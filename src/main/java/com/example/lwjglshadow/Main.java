@@ -21,6 +21,7 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_M;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_S;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_T;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_W;
 import static org.lwjgl.glfw.GLFW.GLFW_OPENGL_CORE_PROFILE;
 import static org.lwjgl.glfw.GLFW.GLFW_OPENGL_FORWARD_COMPAT;
@@ -36,6 +37,7 @@ import static org.lwjgl.glfw.GLFW.glfwInit;
 import static org.lwjgl.glfw.GLFW.glfwMakeContextCurrent;
 import static org.lwjgl.glfw.GLFW.glfwPollEvents;
 import static org.lwjgl.glfw.GLFW.glfwSetWindowShouldClose;
+import static org.lwjgl.glfw.GLFW.glfwSetWindowTitle;
 import static org.lwjgl.glfw.GLFW.glfwShowWindow;
 import static org.lwjgl.glfw.GLFW.glfwSwapBuffers;
 import static org.lwjgl.glfw.GLFW.glfwSwapInterval;
@@ -59,31 +61,44 @@ import static org.lwjgl.opengl.GL11.GL_TEXTURE_MAG_FILTER;
 import static org.lwjgl.opengl.GL11.GL_TEXTURE_MIN_FILTER;
 import static org.lwjgl.opengl.GL11.GL_TEXTURE_WRAP_S;
 import static org.lwjgl.opengl.GL11.GL_TEXTURE_WRAP_T;
+import static org.lwjgl.opengl.GL11.GL_TRIANGLE_STRIP;
 import static org.lwjgl.opengl.GL11.glBindTexture;
 import static org.lwjgl.opengl.GL11.glClear;
 import static org.lwjgl.opengl.GL11.glClearColor;
 import static org.lwjgl.opengl.GL11.glCullFace;
 import static org.lwjgl.opengl.GL11.glDeleteTextures;
 import static org.lwjgl.opengl.GL11.glDisable;
+import static org.lwjgl.opengl.GL11.glDrawArrays;
 import static org.lwjgl.opengl.GL11.glDrawBuffer;
 import static org.lwjgl.opengl.GL11.glEnable;
 import static org.lwjgl.opengl.GL11.glGenTextures;
+import static org.lwjgl.opengl.GL11.glIsEnabled;
 import static org.lwjgl.opengl.GL11.glReadBuffer;
 import static org.lwjgl.opengl.GL11.glTexImage2D;
 import static org.lwjgl.opengl.GL11.glTexParameterfv;
 import static org.lwjgl.opengl.GL11.glTexParameteri;
 import static org.lwjgl.opengl.GL11.glViewport;
 import static org.lwjgl.opengl.GL13.GL_CLAMP_TO_BORDER;
+import static org.lwjgl.opengl.GL13.GL_TEXTURE0;
 import static org.lwjgl.opengl.GL13.GL_TEXTURE1;
 import static org.lwjgl.opengl.GL13.glActiveTexture;
+import static org.lwjgl.opengl.GL15.GL_ARRAY_BUFFER;
+import static org.lwjgl.opengl.GL15.GL_STATIC_DRAW;
+import static org.lwjgl.opengl.GL15.glBindBuffer;
+import static org.lwjgl.opengl.GL15.glBufferData;
+import static org.lwjgl.opengl.GL15.glGenBuffers;
+import static org.lwjgl.opengl.GL20.glEnableVertexAttribArray;
+import static org.lwjgl.opengl.GL20.glVertexAttribPointer;
 import static org.lwjgl.opengl.GL30.GL_DEPTH_ATTACHMENT;
 import static org.lwjgl.opengl.GL30.GL_FRAMEBUFFER;
 import static org.lwjgl.opengl.GL30.GL_FRAMEBUFFER_COMPLETE;
 import static org.lwjgl.opengl.GL30.glBindFramebuffer;
+import static org.lwjgl.opengl.GL30.glBindVertexArray;
 import static org.lwjgl.opengl.GL30.glCheckFramebufferStatus;
 import static org.lwjgl.opengl.GL30.glDeleteFramebuffers;
 import static org.lwjgl.opengl.GL30.glFramebufferTexture2D;
 import static org.lwjgl.opengl.GL30.glGenFramebuffers;
+import static org.lwjgl.opengl.GL30.glGenVertexArrays;
 import org.lwjgl.system.MemoryStack;
 import static org.lwjgl.system.MemoryUtil.NULL;
 
@@ -126,6 +141,18 @@ public class Main {
 
     private int lightType = LIGHT_DIRECTIONAL; // default
 
+    // Debug: show shadow map in corner
+    private boolean showShadowMapDebug = false;
+    private boolean lastT = false;
+
+    // Quad to render the shadow map
+    private int debugQuadVao;
+    private int debugQuadVbo;
+
+    // Shader to display the depth texture
+    private ShaderProgram shadowDebugProgram;
+
+
 
     public static void main(String[] args) {
         new Main().run();
@@ -156,6 +183,7 @@ public class Main {
         glfwMakeContextCurrent(window);
         glfwSwapInterval(1);
         glfwShowWindow(window);
+        updateWindowTitle();
 
         GL.createCapabilities();
 
@@ -178,8 +206,29 @@ public class Main {
 
         createShadowMapFBO();
 
+        try {
+            sceneProgram = new ShaderProgram(
+                    "/shaders/scene.vert",
+                    "/shaders/scene.frag"
+            );
+            depthProgram = new ShaderProgram(
+                    "/shaders/depth.vert",
+                    "/shaders/depth.frag"
+            );
+            // NEW: shadow debug shader
+            shadowDebugProgram = new ShaderProgram(
+                    "/shaders/shadow_debug.vert",
+                    "/shaders/shadow_debug.frag"
+            );
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
+
+
         cubeMesh = Mesh.createCube();
         planeMesh = Mesh.createPlane(10.0f);
+
+        createShadowDebugQuad();
 
         camera = new Camera(
                 new Vector3f(0, 2, 6),
@@ -254,11 +303,18 @@ public class Main {
             renderDepthPass();
             renderScenePass();
 
+            if (showShadowMapDebug) {
+               renderShadowMapDebug();
+        }
+
             glfwSwapBuffers(window);
         }
     }
 
     private void handleInput(float delta) {
+        // Light type selection
+        boolean changedLightType = false;
+
         if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS) {
             glfwSetWindowShouldClose(window, true);
         }
@@ -277,18 +333,33 @@ public class Main {
             camera.moveRight(moveSpeed);
         }
 
-        // Light type selection (no edge detection needed, just sets)
         if (glfwGetKey(window, GLFW_KEY_1) == GLFW_PRESS) {
-            lightType = LIGHT_AMBIENT;
+            if (lightType != LIGHT_AMBIENT) {
+                lightType = LIGHT_AMBIENT;
+                changedLightType = true;
+            }
         }
         if (glfwGetKey(window, GLFW_KEY_2) == GLFW_PRESS) {
-            lightType = LIGHT_DIRECTIONAL;
+            if (lightType != LIGHT_DIRECTIONAL) {
+                lightType = LIGHT_DIRECTIONAL;
+                changedLightType = true;
+            }
         }
         if (glfwGetKey(window, GLFW_KEY_3) == GLFW_PRESS) {
-            lightType = LIGHT_POINT;
+            if (lightType != LIGHT_POINT) {
+                lightType = LIGHT_POINT;
+                changedLightType = true;
+            }
         }
         if (glfwGetKey(window, GLFW_KEY_4) == GLFW_PRESS) {
-            lightType = LIGHT_SPOT;
+            if (lightType != LIGHT_SPOT) {
+                lightType = LIGHT_SPOT;
+                changedLightType = true;
+            }
+        }
+
+        if (changedLightType) {
+            updateWindowTitle();
         }
 
 
@@ -304,16 +375,19 @@ public class Main {
         boolean mNow = glfwGetKey(window, GLFW_KEY_M) == GLFW_PRESS;
         boolean hNow = glfwGetKey(window, GLFW_KEY_H) == GLFW_PRESS;
         boolean cNow = glfwGetKey(window, GLFW_KEY_C) == GLFW_PRESS;
+        boolean tNow = glfwGetKey(window, GLFW_KEY_T) == GLFW_PRESS;
 
         if (lNow && !lastL) useLighting = !useLighting;
         if (mNow && !lastM) useMaterial = !useMaterial;
         if (hNow && !lastH) useShadow = !useShadow;
         if (cNow && !lastC) useCull = !useCull;
+        if (tNow && !lastT) showShadowMapDebug = !showShadowMapDebug;
 
         lastL = lNow;
         lastM = mNow;
         lastH = hNow;
         lastC = cNow;
+        lastT = tNow;
 
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
@@ -436,4 +510,90 @@ private void renderScenePass() {
         glfwDestroyWindow(window);
         glfwTerminate();
     }
+
+    private void createShadowDebugQuad() {
+    // Fullscreen quad in NDC (we'll restrict it with glViewport)
+    float[] quadVerts = {
+            // pos      // uv
+            -1f, -1f,   0f, 0f,
+             1f, -1f,   1f, 0f,
+            -1f,  1f,   0f, 1f,
+             1f,  1f,   1f, 1f
+    };
+
+    debugQuadVao = glGenVertexArrays();
+    debugQuadVbo = glGenBuffers();
+
+    glBindVertexArray(debugQuadVao);
+    glBindBuffer(GL_ARRAY_BUFFER, debugQuadVbo);
+
+    java.nio.FloatBuffer fb = org.lwjgl.system.MemoryUtil.memAllocFloat(quadVerts.length);
+    fb.put(quadVerts).flip();
+    glBufferData(GL_ARRAY_BUFFER, fb, GL_STATIC_DRAW);
+    org.lwjgl.system.MemoryUtil.memFree(fb);
+
+    int stride = 4 * Float.BYTES;
+    // position (x, y)
+    glVertexAttribPointer(0, 2, GL_FLOAT, false, stride, 0L);
+    glEnableVertexAttribArray(0);
+    // uv (u, v)
+    glVertexAttribPointer(1, 2, GL_FLOAT, false, stride, 2L * Float.BYTES);
+    glEnableVertexAttribArray(1);
+
+    glBindVertexArray(0);
+}
+
+private void renderShadowMapDebug() {
+    // Save current viewport (optional if you want to be pedantic)
+    // For simplicity we just set it and then restore full viewport.
+
+    // Draw in bottom-right corner: 1/4 width, 1/4 height
+    int debugWidth = width / 4;
+    int debugHeight = height / 4;
+    glViewport(width - debugWidth, 0, debugWidth, debugHeight);
+
+    // We don't need depth for this 2D quad
+    boolean depthWasEnabled = glIsEnabled(GL_DEPTH_TEST);
+    glDisable(GL_DEPTH_TEST);
+
+    shadowDebugProgram.bind();
+
+    // Bind the shadow map texture to unit 0 for display
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, shadowMapTex);
+    shadowDebugProgram.setUniform("uShadowMap", 0);
+
+    glBindVertexArray(debugQuadVao);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    glBindVertexArray(0);
+
+    shadowDebugProgram.unbind();
+
+    // Restore depth + viewport for next frame
+    if (depthWasEnabled) {
+        glEnable(GL_DEPTH_TEST);
+    }
+    glViewport(0, 0, width, height);
+}
+
+private String getLightTypeName() {
+    return switch (lightType) {
+        case LIGHT_AMBIENT     -> "Ambient only";
+        case LIGHT_DIRECTIONAL -> "Directional";
+        case LIGHT_POINT       -> "Point";
+        case LIGHT_SPOT        -> "Spot";
+        default                -> "Unknown";
+    };
+}
+
+private void updateWindowTitle() {
+    String mode = getLightTypeName();
+    String title = "LWJGL Shadow Demo  -  Light: " + mode + "     Lights [1,2,3,4], Toggle [L]ighting: " + (useLighting ? "ON" : "OFF")
+            + ", [M]aterial: " + (useMaterial ? "ON" : "OFF")
+            + ", S[h]adow: " + (useShadow ? "ON" : "OFF")
+            + ", [C]ull: " + (useCull ? "ON" : "OFF")
+            + ", Shadow Map [T]exture: " + (showShadowMapDebug ? "ON" : "OFF");
+    glfwSetWindowTitle(window, title);
+}
+
 }
