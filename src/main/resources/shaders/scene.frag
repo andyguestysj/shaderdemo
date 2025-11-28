@@ -1,33 +1,40 @@
 #version 330 core
 
-struct Light {
-    vec3 position;
-    vec3 color;
-    float intensity;
-};
-
-struct Material {
-    vec3 diffuseColor;
-    vec3 specularColor;
-    float shininess;
-};
-
 in vec3 vWorldPos;
 in vec3 vNormal;
 in vec4 vLightSpacePos;
 
 out vec4 FragColor;
 
+// View / lighting inputs
 uniform vec3 uViewPos;
-uniform Light uLight;
-uniform Material uMaterial;
 
+// Light parameters
+uniform vec3  uLightPos;
+uniform vec3  uLightColor;
+uniform float uLightIntensity;
+
+uniform vec3  uLightDir;     // xyz = direction
+uniform vec3  uLightAtten;   // x=constant, y=linear, z=quadratic
+uniform vec3  uSpotCutoff;   // x=inner cos, y=outer cos (z unused)
+
+// Material parameters
+uniform vec3  uMatDiffuse;
+uniform vec3  uMatSpecular;
+uniform float uMatShininess;
+
+// Shadow map
 uniform sampler2D uShadowMap;
 
+// Toggles
 uniform bool uUseLighting;
 uniform bool uUseMaterial;
 uniform bool uUseShadow;
 
+// 0 = ambient only, 1 = directional, 2 = point, 3 = spot
+uniform int uLightType;
+
+// ---------- Shadow (directional only) ----------
 float calculateShadow(vec4 lightSpacePos) {
     vec3 projCoords = lightSpacePos.xyz / lightSpacePos.w;
     projCoords = projCoords * 0.5 + 0.5;
@@ -51,31 +58,116 @@ float calculateShadow(vec4 lightSpacePos) {
     return shadow;
 }
 
+// ---------- Procedural grid for plane ----------
+vec3 gridColor(vec2 worldXZ) {
+    float scale = 1.0;
+    vec2 p = worldXZ * scale;
+
+    float cx = floor(p.x);
+    float cz = floor(p.y);
+    float checker = mod(cx + cz, 2.0);
+
+    vec3 col1 = vec3(0.85);
+    vec3 col2 = vec3(0.65);
+
+    return mix(col1, col2, checker);
+}
+
 void main() {
-    vec3 baseDiffuse = uUseMaterial ? uMaterial.diffuseColor : vec3(1.0);
-    vec3 baseSpecular = uUseMaterial ? uMaterial.specularColor : vec3(0.5);
-    float shininess = uUseMaterial ? uMaterial.shininess : 16.0;
+    bool isPlane = abs(vWorldPos.y + 1.0) < 0.01;
 
-    vec3 normal = normalize(vNormal);
-    vec3 lightDir = normalize(uLight.position - vWorldPos);
-    vec3 viewDir = normalize(uViewPos - vWorldPos);
-    vec3 halfDir = normalize(lightDir + viewDir);
-
-    float diff = max(dot(normal, lightDir), 0.0);
-    float spec = pow(max(dot(normal, halfDir), 0.0), shininess);
-
-    float shadow = uUseShadow ? calculateShadow(vLightSpacePos) : 0.0;
-
-    vec3 ambient = 0.1 * baseDiffuse;
-    vec3 diffuse = diff * baseDiffuse * uLight.color * uLight.intensity;
-    vec3 specular = spec * baseSpecular * uLight.color * uLight.intensity;
-
-    vec3 color;
-    if (uUseLighting) {
-        color = ambient + (1.0 - shadow) * (diffuse + specular);
+    vec3 baseDiffuse;
+    if (isPlane) {
+        baseDiffuse = gridColor(vWorldPos.xz);
     } else {
-        color = baseDiffuse;
+        baseDiffuse = uUseMaterial ? uMatDiffuse : vec3(1.0);
     }
 
+    vec3 baseSpecular = uUseMaterial ? uMatSpecular : vec3(0.5);
+    float shininess = uUseMaterial ? uMatShininess : 16.0;
+
+    vec3 normal = normalize(vNormal);
+    vec3 viewDir = normalize(uViewPos - vWorldPos);
+
+    // If lighting is disabled, just show the base colour
+    if (!uUseLighting) {
+        FragColor = vec4(baseDiffuse, 1.0);
+        return;
+    }
+
+    // Brighter ambient so we always see something
+    vec3 ambient = 0.3 * baseDiffuse;
+
+    vec3 diffuse  = vec3(0.0);
+    vec3 specular = vec3(0.0);
+    float shadow  = 0.0;
+
+    if (uLightType == 0) {
+        // Ambient only
+        FragColor = vec4(ambient, 1.0);
+        return;
+    }
+    else if (uLightType == 1) {
+        // Directional light
+        vec3 lightDir = normalize(-uLightDir); // direction from scene to light
+        float diff = max(dot(normal, lightDir), 0.0);
+        vec3 halfDir = normalize(lightDir + viewDir);
+        float spec = pow(max(dot(normal, halfDir), 0.0), shininess);
+
+        if (uUseShadow) {
+            shadow = calculateShadow(vLightSpacePos);
+        }
+
+        diffuse  = diff * baseDiffuse  * uLightColor * uLightIntensity;
+        specular = spec * baseSpecular * uLightColor * uLightIntensity;
+    }
+    else if (uLightType == 2) {
+        // Point light
+        vec3 lightVec = uLightPos - vWorldPos;
+        float dist = length(lightVec);
+        vec3 lightDir = lightVec / dist;
+
+        float diff = max(dot(normal, lightDir), 0.0);
+        vec3 halfDir = normalize(lightDir + viewDir);
+        float spec = pow(max(dot(normal, halfDir), 0.0), shininess);
+
+        float constant  = uLightAtten.x;
+        float linear    = uLightAtten.y;
+        float quadratic = uLightAtten.z;
+        float attenuation = 1.0 / (constant + linear * dist + quadratic * dist * dist);
+
+        diffuse  = diff * baseDiffuse  * uLightColor * uLightIntensity * attenuation;
+        specular = spec * baseSpecular * uLightColor * uLightIntensity * attenuation;
+
+        shadow = 0.0;
+    }
+    else if (uLightType == 3) {
+        // Spot light
+        vec3 lightVec = uLightPos - vWorldPos;
+        float dist = length(lightVec);
+        vec3 lightDir = lightVec / dist;
+
+        float diff = max(dot(normal, lightDir), 0.0);
+        vec3 halfDir = normalize(lightDir + viewDir);
+        float spec = pow(max(dot(normal, halfDir), 0.0), shininess);
+
+        float constant  = uLightAtten.x;
+        float linear    = uLightAtten.y;
+        float quadratic = uLightAtten.z;
+        float attenuation = 1.0 / (constant + linear * dist + quadratic * dist * dist);
+
+        float inner = uSpotCutoff.x;
+        float outer = uSpotCutoff.y;
+        float cosAngle = dot(normalize(-lightDir), normalize(uLightDir));
+        float epsilon = inner - outer;
+        float spotFactor = clamp((cosAngle - outer) / epsilon, 0.0, 1.0);
+
+        diffuse  = diff * baseDiffuse  * uLightColor * uLightIntensity * attenuation * spotFactor;
+        specular = spec * baseSpecular * uLightColor * uLightIntensity * attenuation * spotFactor;
+
+        shadow = 0.0;
+    }
+
+    vec3 color = ambient + (1.0 - shadow) * (diffuse + specular);
     FragColor = vec4(color, 1.0);
 }

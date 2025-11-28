@@ -13,10 +13,12 @@ out vec3 vNormal;
 out vec4 vLightSpacePos;
 
 void main() {
-    mat4 model = uModel;
-    vec4 worldPos = model * vec4(aPos, 1.0);
+    vec4 worldPos = uModel * vec4(aPos, 1.0);
     vWorldPos = worldPos.xyz;
-    vNormal = mat3(transpose(inverse(model))) * aNormal;
+
+    // Normal transform (assumes no non-uniform scale; if you add that, use normal matrix)
+    vNormal = mat3(transpose(inverse(uModel))) * aNormal;
+
     vLightSpacePos = uLightSpaceMatrix * worldPos;
 
     gl_Position = uProjection * uView * worldPos;

@@ -1,18 +1,90 @@
 package com.example.lwjglshadow;
 
-import org.joml.Matrix4f;
-import org.joml.Vector3f;
-import org.lwjgl.glfw.GLFWErrorCallback;
-import org.lwjgl.opengl.GL;
-import org.lwjgl.system.MemoryStack;
-
 import java.io.IOException;
 import java.nio.IntBuffer;
 
-import static org.lwjgl.glfw.GLFW.*;
-import static org.lwjgl.opengl.GL11.*;
-import static org.lwjgl.opengl.GL13.*;
-import static org.lwjgl.opengl.GL30.*;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+import static org.lwjgl.glfw.GLFW.GLFW_CONTEXT_VERSION_MAJOR;
+import static org.lwjgl.glfw.GLFW.GLFW_CONTEXT_VERSION_MINOR;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_1;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_2;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_3;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_4;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_A;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_C;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_D;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_H;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_L;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_M;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_S;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_W;
+import static org.lwjgl.glfw.GLFW.GLFW_OPENGL_CORE_PROFILE;
+import static org.lwjgl.glfw.GLFW.GLFW_OPENGL_FORWARD_COMPAT;
+import static org.lwjgl.glfw.GLFW.GLFW_OPENGL_PROFILE;
+import static org.lwjgl.glfw.GLFW.GLFW_PRESS;
+import static org.lwjgl.glfw.GLFW.GLFW_TRUE;
+import static org.lwjgl.glfw.GLFW.glfwCreateWindow;
+import static org.lwjgl.glfw.GLFW.glfwDestroyWindow;
+import static org.lwjgl.glfw.GLFW.glfwGetFramebufferSize;
+import static org.lwjgl.glfw.GLFW.glfwGetKey;
+import static org.lwjgl.glfw.GLFW.glfwGetTime;
+import static org.lwjgl.glfw.GLFW.glfwInit;
+import static org.lwjgl.glfw.GLFW.glfwMakeContextCurrent;
+import static org.lwjgl.glfw.GLFW.glfwPollEvents;
+import static org.lwjgl.glfw.GLFW.glfwSetWindowShouldClose;
+import static org.lwjgl.glfw.GLFW.glfwShowWindow;
+import static org.lwjgl.glfw.GLFW.glfwSwapBuffers;
+import static org.lwjgl.glfw.GLFW.glfwSwapInterval;
+import static org.lwjgl.glfw.GLFW.glfwTerminate;
+import static org.lwjgl.glfw.GLFW.glfwWindowHint;
+import static org.lwjgl.glfw.GLFW.glfwWindowShouldClose;
+import org.lwjgl.glfw.GLFWErrorCallback;
+import org.lwjgl.opengl.GL;
+import static org.lwjgl.opengl.GL11.GL_BACK;
+import static org.lwjgl.opengl.GL11.GL_COLOR_BUFFER_BIT;
+import static org.lwjgl.opengl.GL11.GL_CULL_FACE;
+import static org.lwjgl.opengl.GL11.GL_DEPTH_BUFFER_BIT;
+import static org.lwjgl.opengl.GL11.GL_DEPTH_COMPONENT;
+import static org.lwjgl.opengl.GL11.GL_DEPTH_TEST;
+import static org.lwjgl.opengl.GL11.GL_FLOAT;
+import static org.lwjgl.opengl.GL11.GL_LINEAR;
+import static org.lwjgl.opengl.GL11.GL_NONE;
+import static org.lwjgl.opengl.GL11.GL_TEXTURE_2D;
+import static org.lwjgl.opengl.GL11.GL_TEXTURE_BORDER_COLOR;
+import static org.lwjgl.opengl.GL11.GL_TEXTURE_MAG_FILTER;
+import static org.lwjgl.opengl.GL11.GL_TEXTURE_MIN_FILTER;
+import static org.lwjgl.opengl.GL11.GL_TEXTURE_WRAP_S;
+import static org.lwjgl.opengl.GL11.GL_TEXTURE_WRAP_T;
+import static org.lwjgl.opengl.GL11.glBindTexture;
+import static org.lwjgl.opengl.GL11.glClear;
+import static org.lwjgl.opengl.GL11.glClearColor;
+import static org.lwjgl.opengl.GL11.glCullFace;
+import static org.lwjgl.opengl.GL11.glDeleteTextures;
+import static org.lwjgl.opengl.GL11.glDisable;
+import static org.lwjgl.opengl.GL11.glDrawBuffer;
+import static org.lwjgl.opengl.GL11.glEnable;
+import static org.lwjgl.opengl.GL11.glGenTextures;
+import static org.lwjgl.opengl.GL11.glReadBuffer;
+import static org.lwjgl.opengl.GL11.glTexImage2D;
+import static org.lwjgl.opengl.GL11.glTexParameterfv;
+import static org.lwjgl.opengl.GL11.glTexParameteri;
+import static org.lwjgl.opengl.GL11.glViewport;
+import static org.lwjgl.opengl.GL13.GL_CLAMP_TO_BORDER;
+import static org.lwjgl.opengl.GL13.GL_TEXTURE1;
+import static org.lwjgl.opengl.GL13.glActiveTexture;
+import static org.lwjgl.opengl.GL30.GL_DEPTH_ATTACHMENT;
+import static org.lwjgl.opengl.GL30.GL_FRAMEBUFFER;
+import static org.lwjgl.opengl.GL30.GL_FRAMEBUFFER_COMPLETE;
+import static org.lwjgl.opengl.GL30.glBindFramebuffer;
+import static org.lwjgl.opengl.GL30.glCheckFramebufferStatus;
+import static org.lwjgl.opengl.GL30.glDeleteFramebuffers;
+import static org.lwjgl.opengl.GL30.glFramebufferTexture2D;
+import static org.lwjgl.opengl.GL30.glGenFramebuffers;
+import org.lwjgl.system.MemoryStack;
 import static org.lwjgl.system.MemoryUtil.NULL;
 
 public class Main {
@@ -42,6 +114,18 @@ public class Main {
 
     private Matrix4f lightView = new Matrix4f();
     private Matrix4f lightProj = new Matrix4f();
+
+    private boolean useCull = true;
+    private boolean lastC;
+
+    // Light type enum-like constants
+    private static final int LIGHT_AMBIENT     = 0;
+    private static final int LIGHT_DIRECTIONAL = 1;
+    private static final int LIGHT_POINT       = 2;
+    private static final int LIGHT_SPOT        = 3;
+
+    private int lightType = LIGHT_DIRECTIONAL; // default
+
 
     public static void main(String[] args) {
         new Main().run();
@@ -193,6 +277,21 @@ public class Main {
             camera.moveRight(moveSpeed);
         }
 
+        // Light type selection (no edge detection needed, just sets)
+        if (glfwGetKey(window, GLFW_KEY_1) == GLFW_PRESS) {
+            lightType = LIGHT_AMBIENT;
+        }
+        if (glfwGetKey(window, GLFW_KEY_2) == GLFW_PRESS) {
+            lightType = LIGHT_DIRECTIONAL;
+        }
+        if (glfwGetKey(window, GLFW_KEY_3) == GLFW_PRESS) {
+            lightType = LIGHT_POINT;
+        }
+        if (glfwGetKey(window, GLFW_KEY_4) == GLFW_PRESS) {
+            lightType = LIGHT_SPOT;
+        }
+
+
         float rotSpeed = (float) Math.toRadians(60) * delta;
         if (glfwGetKey(window, GLFW_KEY_LEFT) == GLFW_PRESS) {
             camera.rotateYaw(rotSpeed);
@@ -204,14 +303,18 @@ public class Main {
         boolean lNow = glfwGetKey(window, GLFW_KEY_L) == GLFW_PRESS;
         boolean mNow = glfwGetKey(window, GLFW_KEY_M) == GLFW_PRESS;
         boolean hNow = glfwGetKey(window, GLFW_KEY_H) == GLFW_PRESS;
+        boolean cNow = glfwGetKey(window, GLFW_KEY_C) == GLFW_PRESS;
 
         if (lNow && !lastL) useLighting = !useLighting;
         if (mNow && !lastM) useMaterial = !useMaterial;
         if (hNow && !lastH) useShadow = !useShadow;
+        if (cNow && !lastC) useCull = !useCull;
 
         lastL = lNow;
         lastM = mNow;
         lastH = hNow;
+        lastC = cNow;
+
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
             IntBuffer w = stack.mallocInt(1);
@@ -248,49 +351,78 @@ public class Main {
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
     }
 
-    private void renderScenePass() {
-        glViewport(0, 0, width, height);
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-        glClearColor(0.1f, 0.1f, 0.15f, 1.0f);
+private void renderScenePass() {
+    glViewport(0, 0, width, height);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glClearColor(0.1f, 0.1f, 0.15f, 1.0f);
 
-        sceneProgram.bind();
+    // Depth test ON again
+    glEnable(GL_DEPTH_TEST);
 
-        Matrix4f proj = camera.getProjectionMatrix();
-        Matrix4f view = camera.getViewMatrix();
-        Matrix4f lightSpace = new Matrix4f(lightProj).mul(lightView);
-
-        sceneProgram.setUniform("uProjection", proj);
-        sceneProgram.setUniform("uView", view);
-        sceneProgram.setUniform("uLightSpaceMatrix", lightSpace);
-
-        sceneProgram.setUniform("uViewPos", camera.getPosition());
-        sceneProgram.setUniform("uLight.position", light.position);
-        sceneProgram.setUniform("uLight.color", light.color);
-        sceneProgram.setUniform("uLight.intensity", light.intensity);
-
-        sceneProgram.setUniform("uMaterial.diffuseColor", material.diffuseColor);
-        sceneProgram.setUniform("uMaterial.specularColor", material.specularColor);
-        sceneProgram.setUniform("uMaterial.shininess", material.shininess);
-
-        sceneProgram.setUniform("uUseLighting", useLighting);
-        sceneProgram.setUniform("uUseMaterial", useMaterial);
-        sceneProgram.setUniform("uUseShadow", useShadow);
-
-        glActiveTexture(GL_TEXTURE1);
-        glBindTexture(GL_TEXTURE_2D, shadowMapTex);
-        sceneProgram.setUniform("uShadowMap", 1);
-
-        Matrix4f model = new Matrix4f().identity()
-                .translate(0, -1, 0);
-        sceneProgram.setUniform("uModel", model);
-        planeMesh.render();
-
-        model.identity().translate(0, 0, 0);
-        sceneProgram.setUniform("uModel", model);
-        cubeMesh.render();
-
-        sceneProgram.unbind();
+    // Cull toggle if you kept it
+    if (useCull) {
+        glEnable(GL_CULL_FACE);
+        glCullFace(GL_BACK);
+    } else {
+        glDisable(GL_CULL_FACE);
     }
+
+    sceneProgram.bind();
+
+    Matrix4f proj = camera.getProjectionMatrix();
+    Matrix4f view = camera.getViewMatrix();
+    Matrix4f lightSpace = new Matrix4f(lightProj).mul(lightView);
+
+    sceneProgram.setUniform("uProjection", proj);
+    sceneProgram.setUniform("uView", view);
+    sceneProgram.setUniform("uLightSpaceMatrix", lightSpace);
+
+    sceneProgram.setUniform("uViewPos", camera.getPosition());
+
+    // Light parameters
+    sceneProgram.setUniform("uLightPos", light.position);
+    sceneProgram.setUniform("uLightColor", light.color);
+    sceneProgram.setUniform("uLightIntensity", light.intensity);
+    sceneProgram.setUniform("uLightDir", light.direction);
+    sceneProgram.setUniform("uLightAtten",
+            new org.joml.Vector3f(light.constant, light.linear, light.quadratic));
+    sceneProgram.setUniform("uSpotCutoff",
+            new org.joml.Vector3f(light.innerCutoff, light.outerCutoff, 0.0f));
+
+    // Light type enum
+    sceneProgram.setUniform("uLightType", lightType);
+
+    // Material
+    sceneProgram.setUniform("uMatDiffuse", material.diffuseColor);
+    sceneProgram.setUniform("uMatSpecular", material.specularColor);
+    sceneProgram.setUniform("uMatShininess", material.shininess);
+
+    // Toggles
+    sceneProgram.setUniform("uUseLighting", useLighting);
+    sceneProgram.setUniform("uUseMaterial", useMaterial);
+    sceneProgram.setUniform("uUseShadow", useShadow);
+
+    // Shadow map
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, shadowMapTex);
+    sceneProgram.setUniform("uShadowMap", 1);
+
+
+    // Plane
+    Matrix4f model = new Matrix4f().identity().translate(0, -1, 0);
+    sceneProgram.setUniform("uModel", model);
+    planeMesh.render();
+
+    // Cube
+    model.identity().translate(0, 0, 0);
+    sceneProgram.setUniform("uModel", model);
+    cubeMesh.render();
+
+    sceneProgram.unbind();
+}
+
+
+    
 
     private void cleanup() {
         cubeMesh.cleanup();

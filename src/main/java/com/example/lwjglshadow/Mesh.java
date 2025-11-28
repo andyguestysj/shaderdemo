@@ -1,13 +1,25 @@
 package com.example.lwjglshadow;
 
-import org.lwjgl.system.MemoryUtil;
-
 import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
 
-import static org.lwjgl.opengl.GL15.*;
-import static org.lwjgl.opengl.GL20.*;
-import static org.lwjgl.opengl.GL30.*;
+import static org.lwjgl.opengl.GL11.GL_FLOAT;
+import static org.lwjgl.opengl.GL11.GL_TRIANGLES;
+import static org.lwjgl.opengl.GL11.GL_UNSIGNED_INT;
+import static org.lwjgl.opengl.GL11.glDrawElements;
+import static org.lwjgl.opengl.GL15.GL_ARRAY_BUFFER;
+import static org.lwjgl.opengl.GL15.GL_ELEMENT_ARRAY_BUFFER;
+import static org.lwjgl.opengl.GL15.GL_STATIC_DRAW;
+import static org.lwjgl.opengl.GL15.glBindBuffer;
+import static org.lwjgl.opengl.GL15.glBufferData;
+import static org.lwjgl.opengl.GL15.glDeleteBuffers;
+import static org.lwjgl.opengl.GL15.glGenBuffers;
+import static org.lwjgl.opengl.GL20.glEnableVertexAttribArray;
+import static org.lwjgl.opengl.GL20.glVertexAttribPointer;
+import static org.lwjgl.opengl.GL30.glBindVertexArray;
+import static org.lwjgl.opengl.GL30.glDeleteVertexArrays;
+import static org.lwjgl.opengl.GL30.glGenVertexArrays;
+import org.lwjgl.system.MemoryUtil;
 
 public class Mesh {
 
@@ -93,17 +105,27 @@ public class Mesh {
         return new Mesh(vertices, indices);
     }
 
-    public static Mesh createPlane(float size) {
-        float hs = size * 0.5f;
-        float[] vertices = {
-                -hs, 0, -hs,   0,1,0,
-                 hs, 0, -hs,   0,1,0,
-                 hs, 0,  hs,   0,1,0,
-                -hs, 0,  hs,   0,1,0
-        };
-        int[] indices = { 0,1,2, 2,3,0 };
-        return new Mesh(vertices, indices);
-    }
+public static Mesh createPlane(float size) {
+    float hs = size * 0.5f;
+
+    // Reordered so that from above (looking down -Y), the triangles are CCW.
+    float[] vertices = {
+        // position        // normal (up)
+        -hs, 0,  hs,   0, 1, 0,   // 0
+         hs, 0,  hs,   0, 1, 0,   // 1
+         hs, 0, -hs,   0, 1, 0,   // 2
+        -hs, 0, -hs,   0, 1, 0    // 3
+    };
+
+    int[] indices = {
+        0, 1, 2,
+        2, 3, 0
+    };
+
+    return new Mesh(vertices, indices);
+}
+
+
 
     public void render() {
         glBindVertexArray(vao);
