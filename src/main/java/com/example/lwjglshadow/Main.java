@@ -23,6 +23,7 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_S;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_T;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_W;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_P;
 import static org.lwjgl.glfw.GLFW.GLFW_OPENGL_CORE_PROFILE;
 import static org.lwjgl.glfw.GLFW.GLFW_OPENGL_FORWARD_COMPAT;
 import static org.lwjgl.glfw.GLFW.GLFW_OPENGL_PROFILE;
@@ -114,23 +115,33 @@ public class Main {
 
     private ShaderProgram sceneProgram;
     private ShaderProgram depthProgram;
+    private ShaderProgram lineProgram;
 
     private Mesh cubeMesh;
     private Mesh planeMesh;
+    private Mesh sphereMesh;
+    private Mesh lightMesh;
+    private Mesh lineMesh;
     private Camera camera;
     private Light light;
-    private Material material;
+    private Material materialMetal;
+    private Material materialPlastic;
+    private Material materialSphere;
+    private Material materialLight;
 
     private boolean useLighting = true;
     private boolean useMaterial = true;
     private boolean useShadow = true;
 
-    private boolean lastL, lastM, lastH;
+    // 0 = original Blinn-Phong, 1 = PBR
+    private int shadingMode = 0;
+
+    private boolean lastL, lastM, lastH, lastP;
 
     private Matrix4f lightView = new Matrix4f();
     private Matrix4f lightProj = new Matrix4f();
 
-    private boolean useCull = true;
+    private boolean useCull = false;
     private boolean lastC;
 
     // Light type enum-like constants
@@ -151,6 +162,20 @@ public class Main {
 
     // Shader to display the depth texture
     private ShaderProgram shadowDebugProgram;
+    private ShaderProgram highlightDebugProgram;
+    private ShaderProgram currentProgram;
+
+    private float lightX = 3.0f;
+    private float lightY = 2.0f;
+    private float lightZ = 0.0f;
+    private float lightRadius = 3.0f;
+
+    private float sphereX = -2.0f;
+    private float sphereY = -0.5f;;
+    private float sphereZ = 2.0f;
+    
+
+    
 
 
 
@@ -191,18 +216,7 @@ public class Main {
         glEnable(GL_CULL_FACE);
         glCullFace(GL_BACK);
 
-        try {
-            sceneProgram = new ShaderProgram(
-                    "/shaders/scene.vert",
-                    "/shaders/scene.frag"
-            );
-            depthProgram = new ShaderProgram(
-                    "/shaders/depth.vert",
-                    "/shaders/depth.frag"
-            );
-        } catch (IOException e) {
-            throw new RuntimeException(e);
-        }
+   
 
         createShadowMapFBO();
 
@@ -220,6 +234,17 @@ public class Main {
                     "/shaders/shadow_debug.vert",
                     "/shaders/shadow_debug.frag"
             );
+            // NEW: highlight debug shader
+            highlightDebugProgram = new ShaderProgram(
+                    "/shaders/highlight_debug.vert",
+                    "/shaders/highlight_debug.frag"
+            );
+            // NEW: line shader
+            lineProgram = new ShaderProgram(
+                    "/shaders/line.vert",
+                    "/shaders/line.frag"
+            );
+
         } catch (IOException e) {
             throw new RuntimeException(e);
         }
@@ -227,6 +252,9 @@ public class Main {
 
         cubeMesh = Mesh.createCube();
         planeMesh = Mesh.createPlane(10.0f);
+        sphereMesh = Mesh.createSphere(0.5f, 32, 32);
+        lightMesh = Mesh.createSphere(0.2f, 32, 32);
+        lineMesh = Mesh.createLine(new Vector3f(lightX, lightY, lightZ), new Vector3f(0, 0, 0));
 
         createShadowDebugQuad();
 
@@ -239,13 +267,31 @@ public class Main {
         );
 
         light = new Light(
-                new Vector3f(-3, 6, -3),
-                new Vector3f(1.0f, 0.95f, 0.8f),
+                new Vector3f(lightX, lightY, lightZ),
+                new Vector3f(0f, 0f, 0f),
+                new Vector3f(1.0f, 1.0f, 1.0f),
                 1.0f
         );
 
-        material = new Material(
-                new Vector3f(1.0f, 0.7f, 0.6f),
+        materialMetal = new Material(
+                new Vector3f(0.8f, 0.15f, 0.15f),
+                new Vector3f(1.0f, 1.0f, 1.0f),                
+                64.0f
+        );
+
+        materialPlastic = new Material(
+                new Vector3f(0.3f, 0.6f, 0.9f),
+                new Vector3f(0.8f, 0.8f, 0.8f),
+                16.0f
+        );
+        materialSphere = new Material(
+                new Vector3f(0.0f, 1.0f, 0.0f),
+                new Vector3f(1.0f, 1.0f, 1.0f),
+                32.0f
+        );
+
+        materialLight = new Material(
+                new Vector3f(1f, 1f, 0.0f),
                 new Vector3f(1.0f, 1.0f, 1.0f),
                 32.0f
         );
@@ -292,13 +338,29 @@ public class Main {
             glfwPollEvents();
             handleInput(delta);
 
-            light.position.x = (float) Math.sin(currentTime * 0.5f) * 5f;
-            light.position.z = (float) Math.cos(currentTime * 0.5f) * 5f;
+            light.position.x = (float) Math.sin(currentTime * 0.5f) * lightRadius;
+            light.position.z = (float) Math.cos(currentTime * 0.5f) * lightRadius;
             lightView.setLookAt(
                     light.position,
                     new Vector3f(0, 0, 0),
                     new Vector3f(0, 1, 0)
             );
+            light.updateLight();
+            
+
+            Vector3f start, end;
+
+            if (lightType == 1) { // directional
+                start = new Vector3f(light.position);
+                end   = new Vector3f(start).add(new Vector3f(light.direction).mul(3f));
+            } else {              // point/spot
+                start = new Vector3f(light.position);
+                end   = new Vector3f(0, 0, 0); // cube centre
+            }
+
+
+
+            lineMesh.updateLine(start, end);
 
             renderDepthPass();
             renderScenePass();
@@ -376,18 +438,25 @@ public class Main {
         boolean hNow = glfwGetKey(window, GLFW_KEY_H) == GLFW_PRESS;
         boolean cNow = glfwGetKey(window, GLFW_KEY_C) == GLFW_PRESS;
         boolean tNow = glfwGetKey(window, GLFW_KEY_T) == GLFW_PRESS;
+        boolean pNow = glfwGetKey(window, GLFW_KEY_P) == GLFW_PRESS;
 
         if (lNow && !lastL) useLighting = !useLighting;
         if (mNow && !lastM) useMaterial = !useMaterial;
         if (hNow && !lastH) useShadow = !useShadow;
         if (cNow && !lastC) useCull = !useCull;
         if (tNow && !lastT) showShadowMapDebug = !showShadowMapDebug;
+        if (pNow && !lastP) {
+            shadingMode = (shadingMode == 0) ? 1 : 0;
+            updateWindowTitle();
+        }
 
         lastL = lNow;
         lastM = mNow;
         lastH = hNow;
         lastC = cNow;
         lastT = tNow;
+        lastP = pNow;
+
 
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
@@ -421,11 +490,20 @@ public class Main {
         depthProgram.setUniform("uModel", model);
         cubeMesh.render();
 
+        model.identity().translate(sphereX, sphereY, sphereZ);
+        depthProgram.setUniform("uModel", model);
+        sphereMesh.render();
+
+
         depthProgram.unbind();
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
     }
 
 private void renderScenePass() {
+
+    Material currenMaterial = materialPlastic;
+    currentProgram = sceneProgram;
+
     glViewport(0, 0, width, height);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glClearColor(0.1f, 0.1f, 0.15f, 1.0f);
@@ -441,58 +519,99 @@ private void renderScenePass() {
         glDisable(GL_CULL_FACE);
     }
 
-    sceneProgram.bind();
+    currentProgram.bind();
 
     Matrix4f proj = camera.getProjectionMatrix();
     Matrix4f view = camera.getViewMatrix();
     Matrix4f lightSpace = new Matrix4f(lightProj).mul(lightView);
 
-    sceneProgram.setUniform("uProjection", proj);
-    sceneProgram.setUniform("uView", view);
-    sceneProgram.setUniform("uLightSpaceMatrix", lightSpace);
+    currentProgram.setUniform("uProjection", proj);
+    currentProgram.setUniform("uView", view);
+    currentProgram.setUniform("uLightSpaceMatrix", lightSpace);
 
-    sceneProgram.setUniform("uViewPos", camera.getPosition());
+    currentProgram.setUniform("uViewPos", camera.getPosition());
 
     // Light parameters
-    sceneProgram.setUniform("uLightPos", light.position);
-    sceneProgram.setUniform("uLightColor", light.color);
-    sceneProgram.setUniform("uLightIntensity", light.intensity);
-    sceneProgram.setUniform("uLightDir", light.direction);
-    sceneProgram.setUniform("uLightAtten",
+    currentProgram.setUniform("uLightPos", light.position);
+    currentProgram.setUniform("uLightColor", light.color);
+    currentProgram.setUniform("uLightIntensity", light.intensity);
+    currentProgram.setUniform("uLightDir", light.direction);
+    currentProgram.setUniform("uLightAtten",
             new org.joml.Vector3f(light.constant, light.linear, light.quadratic));
-    sceneProgram.setUniform("uSpotCutoff",
+    currentProgram.setUniform("uSpotCutoff",
             new org.joml.Vector3f(light.innerCutoff, light.outerCutoff, 0.0f));
 
     // Light type enum
-    sceneProgram.setUniform("uLightType", lightType);
+    currentProgram.setUniform("uLightType", lightType);
 
     // Material
-    sceneProgram.setUniform("uMatDiffuse", material.diffuseColor);
-    sceneProgram.setUniform("uMatSpecular", material.specularColor);
-    sceneProgram.setUniform("uMatShininess", material.shininess);
+    currentProgram.setUniform("uMatDiffuse", materialPlastic.diffuseColor);
+    currentProgram.setUniform("uMatSpecular", materialPlastic.specularColor);
+    currentProgram.setUniform("uMatShininess", materialPlastic.shininess);
+
+    // PBR parameters (simple constants for now)
+    currentProgram.setUniform("uShadingMode", shadingMode);
+    currentProgram.setUniform("uPbrMetallic", 0.7f);   // tweak in code if you like
+    currentProgram.setUniform("uPbrRoughness", 0.35f);  // tweak for rough/smooth
+    currentProgram.setUniform("uPbrAo", 1.0f);
 
     // Toggles
-    sceneProgram.setUniform("uUseLighting", useLighting);
-    sceneProgram.setUniform("uUseMaterial", useMaterial);
-    sceneProgram.setUniform("uUseShadow", useShadow);
+    currentProgram.setUniform("uUseLighting", useLighting);
+    currentProgram.setUniform("uUseMaterial", useMaterial);
+    currentProgram.setUniform("uUseShadow", useShadow);
 
     // Shadow map
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, shadowMapTex);
-    sceneProgram.setUniform("uShadowMap", 1);
+    currentProgram.setUniform("uShadowMap", 1);
 
 
     // Plane
     Matrix4f model = new Matrix4f().identity().translate(0, -1, 0);
-    sceneProgram.setUniform("uModel", model);
+    currentProgram.setUniform("uModel", model);
     planeMesh.render();
 
     // Cube
+    currentProgram.setUniform("uMatDiffuse", materialMetal.diffuseColor);
+    currentProgram.setUniform("uMatSpecular", materialMetal.specularColor);
+    currentProgram.setUniform("uMatShininess", materialMetal.shininess);
+    
     model.identity().translate(0, 0, 0);
-    sceneProgram.setUniform("uModel", model);
+    currentProgram.setUniform("uModel", model);
     cubeMesh.render();
 
-    sceneProgram.unbind();
+    // Sphere
+    currentProgram.setUniform("uMatDiffuse", materialSphere.diffuseColor);
+    currentProgram.setUniform("uMatSpecular", materialSphere.specularColor);
+    currentProgram.setUniform("uMatShininess", materialSphere.shininess);
+    
+    model.identity().translate(sphereX, sphereY, sphereZ);
+    currentProgram.setUniform("uModel", model);
+    sphereMesh.render();
+
+    // Light
+    currentProgram.setUniform("uMatDiffuse", materialLight.diffuseColor);
+    currentProgram.setUniform("uMatSpecular", materialLight.specularColor);
+    currentProgram.setUniform("uMatShininess", materialLight.shininess);
+    
+    model.identity().translate(light.position.x, light.position.y, light.position.z);
+    currentProgram.setUniform("uModel", model);
+    lightMesh.render();
+
+    if (lightType!=0)
+    {
+        lineProgram.bind();
+        lineProgram.setUniform("uUseLighting", false);
+        lineProgram.setUniform("uView", view);
+        lineProgram.setUniform("uProjection", proj);
+        lineProgram.setUniform("uModel", new Matrix4f().identity());
+        lineProgram.setUniform("uColor", new Vector3f(1.0f, 1.0f, 0.0f));
+        glDisable(GL_DEPTH_TEST);
+        lineMesh.render();
+    }
+    glEnable(GL_DEPTH_TEST);
+
+    currentProgram.unbind();
 }
 
 
@@ -587,13 +706,20 @@ private String getLightTypeName() {
 }
 
 private void updateWindowTitle() {
-    String mode = getLightTypeName();
-    String title = "LWJGL Shadow Demo  -  Light: " + mode + "     Lights [1,2,3,4], Toggle [L]ighting: " + (useLighting ? "ON" : "OFF")
+    String lightName = getLightTypeName();
+    String shadingName = (shadingMode == 0) ? "Blinn-Phong" : "PBR";
+
+    String title = "LWJGL Shadow Demo  -  Light: " + lightName
+            + "  | Shading: " + shadingName
+            + "  | Keys [1 Ambient, 2 Directional, 3 Point, 4 Spot] Lights, [P] Shader Mode, Toggle [L]ighting: " + (useLighting ? "ON" : "OFF")
             + ", [M]aterial: " + (useMaterial ? "ON" : "OFF")
             + ", S[h]adow: " + (useShadow ? "ON" : "OFF")
             + ", [C]ull: " + (useCull ? "ON" : "OFF")
             + ", Shadow Map [T]exture: " + (showShadowMapDebug ? "ON" : "OFF");
     glfwSetWindowTitle(window, title);
 }
+
+
+
 
 }

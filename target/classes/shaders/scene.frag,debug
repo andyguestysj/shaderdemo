@@ -1,0 +1,65 @@
+#version 330 core
+
+// Very simple debug fragment shader to verify lighting works at all.
+
+in vec3 vWorldPos;
+in vec3 vNormal;
+in vec4 vLightSpacePos; // unused here, but kept so interface matches
+
+out vec4 FragColor;
+
+// View / lighting inputs
+uniform vec3 uViewPos;
+
+// Light parameters
+uniform vec3  uLightPos;
+uniform vec3  uLightColor;
+uniform float uLightIntensity;
+
+// Toggles
+uniform bool uUseLighting;
+uniform bool uUseMaterial;
+
+// Material parameters
+uniform vec3  uMatDiffuse;
+uniform vec3  uMatSpecular;
+uniform float uMatShininess;
+
+void main()
+{
+    // Base colour: either material diffuse or white
+    vec3 baseDiffuse = uUseMaterial ? uMatDiffuse : vec3(1.0);
+
+    // If lighting is disabled, show base colour
+    if (!uUseLighting) {
+        FragColor = vec4(baseDiffuse, 1.0);
+        return;
+    }
+
+    vec3 N = normalize(vNormal);
+    vec3 V = normalize(uViewPos - vWorldPos);
+
+    // Simple point light regardless of your lightType
+    vec3 Lvec = uLightPos - vWorldPos;
+    float dist = max(length(Lvec), 0.0001);
+    vec3 L = Lvec / dist;
+
+    float diff = max(dot(N, L), 0.0);
+
+    // Classic Blinn-Phong specular
+    vec3 H = normalize(V + L);
+    float specAngle = max(dot(N, H), 0.0);
+    float shininess = uUseMaterial ? uMatShininess : 32.0;
+    float spec = pow(specAngle, shininess);
+
+    // Simple attenuation
+    float attenuation = 1.0 / (1.0 + 0.09 * dist + 0.032 * dist * dist);
+
+    vec3 ambient  = 0.2 * baseDiffuse;
+    vec3 diffuse  = diff * baseDiffuse * uLightColor * uLightIntensity;
+    vec3 specular = spec * (uUseMaterial ? uMatSpecular : vec3(1.0)) * uLightColor * uLightIntensity;
+
+    vec3 color = (ambient + diffuse + specular) * attenuation;
+
+    FragColor = vec4(color, 1.0);
+}
