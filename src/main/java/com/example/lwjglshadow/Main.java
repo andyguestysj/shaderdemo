@@ -138,8 +138,8 @@ public class Main {
 
     private boolean lastL, lastM, lastH, lastP;
 
-    private Matrix4f lightView = new Matrix4f();
-    private Matrix4f lightProj = new Matrix4f();
+    private final Matrix4f lightView = new Matrix4f();
+    private final Matrix4f lightProj = new Matrix4f();
 
     private boolean useCull = false;
     private boolean lastC;
@@ -165,14 +165,14 @@ public class Main {
     private ShaderProgram highlightDebugProgram;
     private ShaderProgram currentProgram;
 
-    private float lightX = 3.0f;
-    private float lightY = 2.0f;
-    private float lightZ = 0.0f;
-    private float lightRadius = 3.0f;
+    private final float lightX = 3.0f;
+    private final float lightY = 2.0f;
+    private final float lightZ = 0.0f;
+    private final float lightRadius = 3.0f;
 
-    private float sphereX = -2.0f;
-    private float sphereY = -0.5f;;
-    private float sphereZ = 2.0f;
+    private final float sphereX = -2.0f;
+    private final float sphereY = -0.5f;;
+    private final float sphereZ = 2.0f;
     
 
     
@@ -500,8 +500,7 @@ public class Main {
     }
 
 private void renderScenePass() {
-
-    Material currenMaterial = materialPlastic;
+    
     currentProgram = sceneProgram;
 
     glViewport(0, 0, width, height);
