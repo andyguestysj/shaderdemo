@@ -165,10 +165,9 @@ public class Main {
     private ShaderProgram highlightDebugProgram;
     private ShaderProgram currentProgram;
 
-    private final float lightX = 3.0f;
-    private final float lightY = 2.0f;
-    private final float lightZ = 0.0f;
-    private final float lightRadius = 3.0f;
+    
+    private final float lightY = 2.0f;    
+    private final float lightRadius = 6.0f;
 
     private final float sphereX = -2.0f;
     private final float sphereY = -0.5f;;
@@ -254,7 +253,7 @@ public class Main {
         planeMesh = Mesh.createPlane(10.0f);
         sphereMesh = Mesh.createSphere(0.5f, 32, 32);
         lightMesh = Mesh.createSphere(0.2f, 32, 32);
-        lineMesh = Mesh.createLine(new Vector3f(lightX, lightY, lightZ), new Vector3f(0, 0, 0));
+        lineMesh = Mesh.createDirectedLine(new Vector3f(lightRadius, lightY, 0f), new Vector3f(0, 0, 0));
 
         createShadowDebugQuad();
 
@@ -267,7 +266,7 @@ public class Main {
         );
 
         light = new Light(
-                new Vector3f(lightX, lightY, lightZ),
+                new Vector3f(lightRadius, lightY, 0f),
                 new Vector3f(0f, 0f, 0f),
                 new Vector3f(1.0f, 1.0f, 1.0f),
                 1.0f
@@ -350,15 +349,8 @@ public class Main {
 
             Vector3f start, end;
 
-            if (lightType == 1) { // directional
-                start = new Vector3f(light.position);
-                end   = new Vector3f(start).add(new Vector3f(light.direction).mul(3f));
-            } else {              // point/spot
-                start = new Vector3f(light.position);
-                end   = new Vector3f(0, 0, 0); // cube centre
-            }
-
-
+            start = new Vector3f(light.position);
+            end   = new Vector3f(0, 0, 0); // cube centre
 
             lineMesh.updateLine(start, end);
 
@@ -571,44 +563,66 @@ private void renderScenePass() {
     planeMesh.render();
 
     // Cube
-    currentProgram.setUniform("uMatDiffuse", materialMetal.diffuseColor);
-    currentProgram.setUniform("uMatSpecular", materialMetal.specularColor);
-    currentProgram.setUniform("uMatShininess", materialMetal.shininess);
+    currentProgram.setUniform("uMatDiffuse", materialPlastic.diffuseColor);
+    currentProgram.setUniform("uMatSpecular", materialPlastic.specularColor);
+    currentProgram.setUniform("uMatShininess", materialPlastic.shininess);
     
     model.identity().translate(0, 0, 0);
     currentProgram.setUniform("uModel", model);
     cubeMesh.render();
 
     // Sphere
-    currentProgram.setUniform("uMatDiffuse", materialSphere.diffuseColor);
-    currentProgram.setUniform("uMatSpecular", materialSphere.specularColor);
-    currentProgram.setUniform("uMatShininess", materialSphere.shininess);
+    currentProgram.setUniform("uMatDiffuse", materialMetal.diffuseColor);
+    currentProgram.setUniform("uMatSpecular", materialMetal.specularColor);
+    currentProgram.setUniform("uMatShininess", materialMetal.shininess);
     
     model.identity().translate(sphereX, sphereY, sphereZ);
     currentProgram.setUniform("uModel", model);
     sphereMesh.render();
 
     // Light
-    currentProgram.setUniform("uMatDiffuse", materialLight.diffuseColor);
-    currentProgram.setUniform("uMatSpecular", materialLight.specularColor);
-    currentProgram.setUniform("uMatShininess", materialLight.shininess);
-    
-    model.identity().translate(light.position.x, light.position.y, light.position.z);
-    currentProgram.setUniform("uModel", model);
-    lightMesh.render();
+    if (lightType != LIGHT_AMBIENT){
+        currentProgram.setUniform("uMatDiffuse", materialLight.diffuseColor);
+        currentProgram.setUniform("uMatSpecular", materialLight.specularColor);
+        currentProgram.setUniform("uMatShininess", materialLight.shininess);
+     
+        if (lightType != LIGHT_DIRECTIONAL) {
 
-    if (lightType!=0)
-    {
-        lineProgram.bind();
-        lineProgram.setUniform("uUseLighting", false);
-        lineProgram.setUniform("uView", view);
-        lineProgram.setUniform("uProjection", proj);
-        lineProgram.setUniform("uModel", new Matrix4f().identity());
-        lineProgram.setUniform("uColor", new Vector3f(1.0f, 1.0f, 0.0f));
-        glDisable(GL_DEPTH_TEST);
-        lineMesh.render();
+            model.identity().translate(light.position.x, light.position.y, light.position.z);
+            currentProgram.setUniform("uModel", model);
+            lightMesh.render();
+        }
+
+        if (lightType != LIGHT_POINT){
+            
+            lineProgram.bind();
+            lineProgram.setUniform("uUseLighting", false);
+            lineProgram.setUniform("uView", view);
+            lineProgram.setUniform("uProjection", proj);
+            lineProgram.setUniform("uModel", new Matrix4f().identity());
+            lineProgram.setUniform("uColor", new Vector3f(0.3f, 0.3f, 0.0f));        
+             
+        
+            glDisable(GL_DEPTH_TEST);
+
+            lineMesh.render();  
+
+            if (lightType == LIGHT_DIRECTIONAL){
+                for (int x = -3; x <= 3; x+=2){
+                    for (int y = -3; y <= 3; y+=2){
+                        
+                        model.identity().translate(x,y,0f);
+                        lineProgram.setUniform("uModel", model);
+                        lineMesh.render();
+                    
+                    }
+                }
+            }
+
+            glEnable(GL_DEPTH_TEST);
+        }
+        
     }
-    glEnable(GL_DEPTH_TEST);
 
     currentProgram.unbind();
 }

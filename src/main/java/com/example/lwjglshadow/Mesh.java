@@ -23,6 +23,7 @@ import static org.lwjgl.opengl.GL30.glDeleteVertexArrays;
 import static org.lwjgl.opengl.GL30.glGenVertexArrays;
 
 import org.joml.Vector3f;
+import org.lwjgl.opengl.GL11;
 import org.lwjgl.system.MemoryUtil;
 
 public class Mesh {
@@ -226,6 +227,88 @@ public static Mesh createLine(Vector3f start, Vector3f end) {
     return line;
 }
 
+public static Mesh createDirectedLine(Vector3f start, Vector3f end) {
+
+    // --- 1. Direction along the line ---
+    Vector3f dir = new Vector3f(end).sub(start);
+    if (dir.lengthSquared() == 0.0f) {
+        // degenerate, just pick something
+        dir.set(0, 0, 1);
+    } else {
+        dir.normalize();
+    }
+
+    // --- 2. Midpoint (arrow tip will be here) ---
+    Vector3f tip = new Vector3f(start).add(end).mul(0.5f);
+
+    // --- 3. Arrow size based on line length ---
+    float lineLength = start.distance(end);
+    float arrowLength = lineLength * 0.1f;     // how far back along the line
+    float arrowWidth  = arrowLength * 0.5f;    // how wide the arrow base is
+
+    // --- 4. A stable "up" and perpendicular for the arrow plane ---
+    Vector3f up = new Vector3f(0, 1, 0);
+    if (Math.abs(dir.dot(up)) > 0.99f) {
+        up.set(1, 0, 0); // avoid parallel
+    }
+
+    // perp is perpendicular to the line, defines left/right of the arrow base
+    Vector3f perp = dir.cross(up, new Vector3f()).normalize();
+
+    // --- 5. Compute arrow base points ---
+    // back from the tip along the line
+    Vector3f back = new Vector3f(tip).sub(new Vector3f(dir).mul(arrowLength));
+
+    // base left/right around that back point
+    Vector3f baseLeft  = new Vector3f(back).add(new Vector3f(perp).mul(arrowWidth));
+    Vector3f baseRight = new Vector3f(back).sub(new Vector3f(perp).mul(arrowWidth));
+
+    // --- 6. Normal for all vertices (lines don't really need normals, but your layout does) ---
+    // any vector not parallel to dir is fine; reusing 'perp' is simple and stable
+    Vector3f normal = new Vector3f(perp); // already normalized
+
+    // --- 7. Build vertices: position (3) + normal (3) ---
+    // Indices mapping:
+    // 0: start
+    // 1: end
+    // 2: baseLeft
+    // 3: tip
+    // 4: baseRight
+    float[] vertices = new float[] {
+        // start (0)
+        start.x, start.y, start.z,   normal.x, normal.y, normal.z,
+        // end   (1)
+        end.x,   end.y,   end.z,     normal.x, normal.y, normal.z,
+
+        // baseLeft (2)
+        baseLeft.x, baseLeft.y, baseLeft.z,   normal.x, normal.y, normal.z,
+
+        // tip (3)
+        tip.x, tip.y, tip.z,         normal.x, normal.y, normal.z,
+
+        // baseRight (4)
+        baseRight.x, baseRight.y, baseRight.z, normal.x, normal.y, normal.z
+    };
+
+    // --- 8. GL_LINES index buffer ---
+    int[] indices = new int[] {
+        0, 1,   // main line
+        2, 3,   // left side of arrow
+        4, 3    // right side of arrow
+    };
+
+    Mesh line = new Mesh(vertices, indices);
+
+    // Make sure this mesh draws as a line
+    line.primitiveType = GL_LINES;
+
+    return line;
+}
+
+
+
+
+
 
 
     public void render() {
@@ -240,15 +323,72 @@ public static Mesh createLine(Vector3f start, Vector3f end) {
         glDeleteVertexArrays(vao);
     }
 
-public void updateLine(Vector3f start, Vector3f end) {
+    public void updateLine(Vector3f start, Vector3f end) {
+        // --- 1. Direction along the line ---
+    Vector3f dir = new Vector3f(end).sub(start);
+    if (dir.lengthSquared() == 0.0f) {
+        // degenerate, just pick something
+        dir.set(0, 0, 1);
+    } else {
+        dir.normalize();
+    }
+
+    // --- 2. Midpoint (arrow tip will be here) ---
+    Vector3f tip = new Vector3f(start).add(end).mul(0.5f);
+
+    // --- 3. Arrow size based on line length ---
+    float lineLength = start.distance(end);
+    float arrowLength = lineLength * 0.1f;     // how far back along the line
+    float arrowWidth  = arrowLength * 0.5f;    // how wide the arrow base is
+
+    // --- 4. A stable "up" and perpendicular for the arrow plane ---
+    Vector3f up = new Vector3f(0, 1, 0);
+    if (Math.abs(dir.dot(up)) > 0.99f) {
+        up.set(1, 0, 0); // avoid parallel
+    }
+
+    // perp is perpendicular to the line, defines left/right of the arrow base
+    Vector3f perp = dir.cross(up, new Vector3f()).normalize();
+
+    // --- 5. Compute arrow base points ---
+    // back from the tip along the line
+    Vector3f back = new Vector3f(tip).sub(new Vector3f(dir).mul(arrowLength));
+
+    // base left/right around that back point
+    Vector3f baseLeft  = new Vector3f(back).add(new Vector3f(perp).mul(arrowWidth));
+    Vector3f baseRight = new Vector3f(back).sub(new Vector3f(perp).mul(arrowWidth));
+
+    // --- 6. Normal for all vertices (lines don't really need normals, but your layout does) ---
+    // any vector not parallel to dir is fine; reusing 'perp' is simple and stable
+    Vector3f normal = new Vector3f(perp); // already normalized
+
+    // --- 7. Build vertices: position (3) + normal (3) ---
+    // Indices mapping:
+    // 0: start
+    // 1: end
+    // 2: baseLeft
+    // 3: tip
+    // 4: baseRight
     float[] vertices = new float[] {
-        start.x, start.y, start.z, 0.0f, 0.0f, 1.0f,
-        end.x,   end.y,   end.z,   0.0f, 0.0f, 1.0f
+        // start (0)
+        start.x, start.y, start.z,   normal.x, normal.y, normal.z,
+        // end   (1)
+        end.x,   end.y,   end.z,     normal.x, normal.y, normal.z,
+
+        // baseLeft (2)
+        baseLeft.x, baseLeft.y, baseLeft.z,   normal.x, normal.y, normal.z,
+
+        // tip (3)
+        tip.x, tip.y, tip.z,         normal.x, normal.y, normal.z,
+
+        // baseRight (4)
+        baseRight.x, baseRight.y, baseRight.z, normal.x, normal.y, normal.z
     };
 
-    glBindBuffer(GL_ARRAY_BUFFER, vbo);
-    glBufferSubData(GL_ARRAY_BUFFER, 0, vertices);
-    glBindBuffer(GL_ARRAY_BUFFER, 0);
+        
+        glBindBuffer(GL_ARRAY_BUFFER, vbo);
+        glBufferSubData(GL_ARRAY_BUFFER, 0, vertices);
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
 }
 
 
